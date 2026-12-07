@@ -1,8 +1,18 @@
 package com.lynn.bass
 
-import android.app.*
-import android.content.*
-import android.media.audiofx.*
+import android.app.Notification
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.app.PendingIntent
+import android.app.Service
+import android.content.BroadcastReceiver
+import android.content.Context
+import android.content.Intent
+import android.content.IntentFilter
+import android.media.audiofx.AudioEffect
+import android.media.audiofx.BassBoost
+import android.media.audiofx.Equalizer
+import android.media.audiofx.LoudnessEnhancer
 import android.os.Build
 import android.os.IBinder
 import androidx.core.content.ContextCompat
@@ -62,7 +72,12 @@ class BassEngineService : Service() {
             releaseAll()
             isRunning = false
             statusMessage = "Engine dimatikan"
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) stopForeground(STOP_FOREGROUND_REMOVE) else @Suppress("DEPRECATION") stopForeground(true)
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
+                stopForeground(STOP_FOREGROUND_REMOVE)
+            } else {
+                @Suppress("DEPRECATION")
+                stopForeground(true)
+            }
             stopSelf()
             return START_NOT_STICKY
         }
@@ -85,13 +100,20 @@ class BassEngineService : Service() {
         val chId = "lynn_bass_dsp"
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             val ch = NotificationChannel(chId, "LynnBass Gaming DSP", NotificationManager.IMPORTANCE_LOW)
-            getSystemService(NotificationManager::class.java).createNotificationChannel(ch)
+            val nm = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+            nm.createNotificationChannel(ch)
         }
         val pi = PendingIntent.getActivity(
             this, 0, Intent(this, MainActivity::class.java),
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
         )
-        val notif = Notification.Builder(this, chId)
+        val builder = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            Notification.Builder(this, chId)
+        } else {
+            @Suppress("DEPRECATION")
+            Notification.Builder(this)
+        }
+        val notif = builder
             .setContentTitle("🎧 LynnBass DSP Aktif (High Power)")
             .setContentText("$currentPreset • Bass ${currentBass / 10}% • Pre-Amp +${(currentLoudness * 2) / 100}dB")
             .setSmallIcon(android.R.drawable.ic_lock_silent_mode_off)
@@ -120,7 +142,6 @@ class BassEngineService : Service() {
                     val bassFactor = (currentSubGain / 15f).coerceIn(0.3f, 1f)
                     for (b in 0 until bands) {
                         val freqHz = eq.getCenterFreq(b.toShort()) / 1000
-                        // Semua band dinaikkan positif (tidak ada cut negatif) supaya volume tetap lantang!
                         val lvl = when {
                             freqHz <= 120 -> (maxLvl * bassFactor).toInt()
                             freqHz <= 280 -> (maxLvl * bassFactor * 0.85).toInt()
@@ -133,15 +154,14 @@ class BassEngineService : Service() {
                     eq.enabled = true
                 }
 
-                // Pre-Amp Gain kompensasi agar volume suara justru makin kencang & nendang!
                 if (fx.loud == null) fx.loud = LoudnessEnhancer(sid)
                 fx.loud?.apply {
-                    val gainMb = (currentLoudness * 2).coerceIn(0, 1600)
-                    setTargetGain(gainMb)
+                    setTargetGain((currentLoudness * 2).coerceIn(0, 1600))
                     enabled = true
                 }
                 successCount++
-            } catch (_: Exception) {}
+            } catch (_: Exception) {
+            }
         }
         statusMessage = "✅ High-Power Bass DSP Aktif ($currentPreset • $successCount Sesi)"
     }

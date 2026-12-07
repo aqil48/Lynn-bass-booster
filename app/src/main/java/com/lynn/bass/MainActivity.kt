@@ -8,14 +8,18 @@ import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
 import android.media.AudioAttributes
 import android.media.AudioFormat
+import android.media.AudioManager
 import android.media.AudioTrack
 import android.os.Build
-import android.media.AudioManager
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
 import android.view.Gravity
-import android.widget.*
+import android.widget.Button
+import android.widget.LinearLayout
+import android.widget.ScrollView
+import android.widget.SeekBar
+import android.widget.TextView
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.app.ActivityCompat
 import androidx.core.content.ContextCompat
@@ -36,7 +40,6 @@ class MainActivity : AppCompatActivity() {
     private lateinit var btnTestBeat: Button
     private var selectedPreset = "ROG Sub-Bass"
     @Volatile private var isPlayingBeat = false
-    private var testAudioTrack: AudioTrack? = null
     private val uiHandler = Handler(Looper.getMainLooper())
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -55,13 +58,14 @@ class MainActivity : AppCompatActivity() {
         }
 
         val badge = TextView(this).apply {
-            text = "🌸 ROG x SAKURA AUDIO ENGINE • DIRECT DSP"
+            text = "🌸 ROG x SAKURA AUDIO ENGINE • HIGH POWER"
             textSize = 11f
             setTypeface(null, Typeface.BOLD)
             setTextColor(Color.parseColor("#FF75A8"))
             setPadding(24, 10, 24, 10)
             background = GradientDrawable().apply {
-                setColor(Color.parseColor("#2A1329")); cornerRadius = 40f
+                setColor(Color.parseColor("#2A1329"))
+                cornerRadius = 40f
                 setStroke(2, Color.parseColor("#FF4D8D"))
             }
         }
@@ -75,7 +79,7 @@ class MainActivity : AppCompatActivity() {
         }
 
         val subTitle = TextView(this).apply {
-            text = "Nyalakan Engine dulu baru Play lagu di pemutar musikmu (Auto-Detect Session)"
+            text = "Sub-Bass Punch + Pre-Amp Loudness (Tanpa Pemotong Volume)"
             textSize = 13f
             setTextColor(Color.parseColor("#D9B8C8"))
             setPadding(0, 0, 0, 28)
@@ -87,7 +91,10 @@ class MainActivity : AppCompatActivity() {
         val row1 = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
         val row2 = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
-            layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { topMargin = 14 }
+            layoutParams = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT
+            ).apply { topMargin = 14 }
         }
 
         val presets = listOf("ROG Sub-Bass", "JKT48 Live Concert", "Extreme Headphone", "FPS Footstep")
@@ -155,9 +162,12 @@ class MainActivity : AppCompatActivity() {
             if (BassEngineService.isRunning) pushServiceUpdate()
         }
 
-        cardSliders.addView(tvBassVal); cardSliders.addView(sbBass)
-        cardSliders.addView(tvSubVal); cardSliders.addView(sbSub)
-        cardSliders.addView(tvLoudVal); cardSliders.addView(sbLoud)
+        cardSliders.addView(tvBassVal)
+        cardSliders.addView(sbBass)
+        cardSliders.addView(tvSubVal)
+        cardSliders.addView(sbSub)
+        cardSliders.addView(tvLoudVal)
+        cardSliders.addView(sbLoud)
 
         tvStatus = TextView(this).apply {
             text = "Status: ${BassEngineService.statusMessage}"
@@ -174,13 +184,17 @@ class MainActivity : AppCompatActivity() {
             setTextColor(Color.WHITE)
             layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 132)
             background = GradientDrawable().apply {
-                setColor(Color.parseColor("#FF2E78")); cornerRadius = 34f
+                setColor(Color.parseColor("#FF2E78"))
+                cornerRadius = 34f
             }
             setOnClickListener {
                 if (!BassEngineService.isRunning) {
                     pushServiceUpdate()
                     text = "🛑 MATIKAN GAMING BASS ENGINE"
-                    background = GradientDrawable().apply { setColor(Color.parseColor("#8E1C46")); cornerRadius = 34f }
+                    background = GradientDrawable().apply {
+                        setColor(Color.parseColor("#8E1C46"))
+                        cornerRadius = 34f
+                    }
                     uiHandler.postDelayed({ tvStatus.text = "Status: ${BassEngineService.statusMessage}" }, 350)
                 } else {
                     val stopIntent = Intent(this@MainActivity, BassEngineService::class.java).apply {
@@ -188,7 +202,10 @@ class MainActivity : AppCompatActivity() {
                     }
                     startService(stopIntent)
                     text = "🔥 NYALAKAN GAMING BASS ENGINE"
-                    background = GradientDrawable().apply { setColor(Color.parseColor("#FF2E78")); cornerRadius = 34f }
+                    background = GradientDrawable().apply {
+                        setColor(Color.parseColor("#FF2E78"))
+                        cornerRadius = 34f
+                    }
                     tvStatus.text = "Status: Engine dimatikan"
                 }
             }
@@ -201,7 +218,8 @@ class MainActivity : AppCompatActivity() {
             setTextColor(Color.parseColor("#FFD1E3"))
             layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 118).apply { topMargin = 16 }
             background = GradientDrawable().apply {
-                setColor(Color.parseColor("#2A1329")); cornerRadius = 30f
+                setColor(Color.parseColor("#2A1329"))
+                cornerRadius = 30f
                 setStroke(2, Color.parseColor("#FF4D8D"))
             }
             setOnClickListener {
@@ -209,9 +227,14 @@ class MainActivity : AppCompatActivity() {
             }
         }
 
-        box.addView(badge); box.addView(title); box.addView(subTitle)
-        box.addView(cardPreset); box.addView(cardSliders)
-        box.addView(tvStatus); box.addView(btnPower); box.addView(btnTestBeat)
+        box.addView(badge)
+        box.addView(title)
+        box.addView(subTitle)
+        box.addView(cardPreset)
+        box.addView(cardSliders)
+        box.addView(tvStatus)
+        box.addView(btnPower)
+        box.addView(btnTestBeat)
         root.addView(box)
         setContentView(root)
     }
@@ -222,25 +245,23 @@ class MainActivity : AppCompatActivity() {
         Thread {
             val sr = 44100
             val minBuf = AudioTrack.getMinBufferSize(sr, AudioFormat.CHANNEL_OUT_MONO, AudioFormat.ENCODING_PCM_16BIT)
-            val track = AudioTrack.Builder()
-                .setAudioAttributes(
-                    AudioAttributes.Builder()
-                        .setUsage(AudioAttributes.USAGE_MEDIA)
-                        .setContentType(AudioAttributes.CONTENT_TYPE_MUSIC)
-                        .build()
-                )
-                .setAudioFormat(
-                    AudioFormat.Builder()
-                        .setEncoding(AudioFormat.ENCODING_PCM_16BIT)
-                        .setSampleRate(sr)
-                        .setChannelMask(AudioFormat.CHANNEL_OUT_MONO)
-                        .build()
-                )
-                .setBufferSizeInBytes(minBuf * 2)
-                .setTransferMode(AudioTrack.TRANSFER_STREAM)
+            val attrs = AudioAttributes.Builder()
+                .setUsage(AudioAttributes.USAGE_MEDIA)
+                .setContentType(AudioAttributes.CONTENT_TYPE_MUSIC)
                 .build()
+            val fmt = AudioFormat.Builder()
+                .setEncoding(AudioFormat.ENCODING_PCM_16BIT)
+                .setSampleRate(sr)
+                .setChannelMask(AudioFormat.CHANNEL_OUT_MONO)
+                .build()
+            val track = AudioTrack(
+                attrs,
+                fmt,
+                minBuf * 2,
+                AudioTrack.MODE_STREAM,
+                AudioManager.AUDIO_SESSION_ID_GENERATE
+            )
 
-            testAudioTrack = track
             val sid = track.audioSessionId
             runOnUiThread {
                 pushServiceUpdate(sid)
@@ -248,12 +269,11 @@ class MainActivity : AppCompatActivity() {
             }
 
             track.play()
-            val beatSamples = sr / 2 // 120 BPM kick + 808 sub-bass
+            val beatSamples = sr / 2
             val buf = ShortArray(beatSamples)
             while (isPlayingBeat) {
                 for (i in 0 until beatSamples) {
                     val t = i.toDouble() / sr
-                    // Punch kick (140Hz turun ke 52Hz) + 808 sub-bass sustain
                     val freq = 52.0 + 95.0 * exp(-t * 28.0)
                     val env = exp(-t * 4.5)
                     val sample = (sin(2.0 * PI * freq * t) * env * 22000.0).toInt().coerceIn(-32767, 32767)
@@ -261,7 +281,11 @@ class MainActivity : AppCompatActivity() {
                 }
                 track.write(buf, 0, buf.size)
             }
-            try { track.stop(); track.release() } catch (_: Exception) {}
+            try {
+                track.stop()
+                track.release()
+            } catch (_: Exception) {
+            }
         }.start()
     }
 
@@ -287,20 +311,27 @@ class MainActivity : AppCompatActivity() {
         orientation = LinearLayout.VERTICAL
         setPadding(32, 30, 32, 32)
         background = GradientDrawable().apply {
-            setColor(Color.parseColor("#1E0F21")); cornerRadius = 32f
+            setColor(Color.parseColor("#1E0F21"))
+            cornerRadius = 32f
             setStroke(2, Color.parseColor("#3D1C3E"))
         }
-        layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT)
+        layoutParams = LinearLayout.LayoutParams(
+            LinearLayout.LayoutParams.MATCH_PARENT,
+            LinearLayout.LayoutParams.WRAP_CONTENT
+        )
     }
 
     private fun makeLabel(txt: String) = TextView(this).apply {
-        text = txt; textSize = 13f; setTypeface(null, Typeface.BOLD)
+        text = txt
+        textSize = 13f
+        setTypeface(null, Typeface.BOLD)
         setTextColor(Color.parseColor("#FFE3EE"))
         setPadding(0, 12, 0, 10)
     }
 
     private fun makeSeekBar(maxVal: Int, initVal: Int, onChange: (Int) -> Unit) = SeekBar(this).apply {
-        max = maxVal; progress = initVal
+        max = maxVal
+        progress = initVal
         setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
             override fun onProgressChanged(s: SeekBar?, p: Int, fromUser: Boolean) { onChange(p) }
             override fun onStartTrackingTouch(s: SeekBar?) {}
