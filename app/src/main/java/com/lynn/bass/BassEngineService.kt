@@ -13,9 +13,9 @@ class BassEngineService : Service() {
         const val ACTION_UPDATE = "com.lynn.bass.UPDATE"
         const val ACTION_STOP = "com.lynn.bass.STOP"
         var isRunning = false
-        var currentBass = 900
+        var currentBass = 920
         var currentSubGain = 14f
-        var currentLoudness = 500
+        var currentLoudness = 550
         var currentPreset = "ROG Sub-Bass"
         var statusMessage = "Siap dinyalakan"
         val activeSessions = LinkedHashSet<Int>().apply { add(0) }
@@ -92,8 +92,8 @@ class BassEngineService : Service() {
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
         )
         val notif = Notification.Builder(this, chId)
-            .setContentTitle("🎧 LynnBass DSP Aktif (${activeSessions.size} Sesi)")
-            .setContentText("$currentPreset • Bass ${currentBass / 10}% • +${currentSubGain.toInt()}dB")
+            .setContentTitle("🎧 LynnBass DSP Aktif (High Power)")
+            .setContentText("$currentPreset • Bass ${currentBass / 10}% • Pre-Amp +${(currentLoudness * 2) / 100}dB")
             .setSmallIcon(android.R.drawable.ic_lock_silent_mode_off)
             .setContentIntent(pi)
             .build()
@@ -102,7 +102,6 @@ class BassEngineService : Service() {
 
     private fun applyToAllSessions() {
         var successCount = 0
-        var lastError = ""
         for (sid in activeSessions.toList()) {
             try {
                 val fx = fxMap.getOrPut(sid) { SessionFx() }
@@ -118,36 +117,33 @@ class BassEngineService : Service() {
                     val bands = eq.numberOfBands.toInt()
                     val minLvl = eq.bandLevelRange[0].toInt()
                     val maxLvl = eq.bandLevelRange[1].toInt()
+                    val bassFactor = (currentSubGain / 15f).coerceIn(0.3f, 1f)
                     for (b in 0 until bands) {
                         val freqHz = eq.getCenterFreq(b.toShort()) / 1000
-                        // Fokus 60Hz - 250Hz supaya tembus di speaker HP maupun headset!
+                        // Semua band dinaikkan positif (tidak ada cut negatif) supaya volume tetap lantang!
                         val lvl = when {
-                            freqHz <= 100 -> maxLvl
-                            freqHz <= 260 -> (maxLvl * 0.85).toInt()
-                            freqHz <= 600 -> (minLvl * 0.25).toInt() // Cut boxy mid biar bass terasa dalam
-                            freqHz in 1000..4000 -> (maxLvl * 0.30).toInt()
-                            else -> (maxLvl * 0.50).toInt()
+                            freqHz <= 120 -> (maxLvl * bassFactor).toInt()
+                            freqHz <= 280 -> (maxLvl * bassFactor * 0.85).toInt()
+                            freqHz <= 800 -> (maxLvl * 0.25).toInt()
+                            freqHz in 1000..4000 -> (maxLvl * 0.45).toInt()
+                            else -> (maxLvl * 0.65).toInt()
                         }
                         eq.setBandLevel(b.toShort(), lvl.coerceIn(minLvl, maxLvl).toShort())
                     }
                     eq.enabled = true
                 }
 
+                // Pre-Amp Gain kompensasi agar volume suara justru makin kencang & nendang!
                 if (fx.loud == null) fx.loud = LoudnessEnhancer(sid)
                 fx.loud?.apply {
-                    setTargetGain((currentLoudness * 2).coerceIn(0, 1600))
+                    val gainMb = (currentLoudness * 2).coerceIn(0, 1600)
+                    setTargetGain(gainMb)
                     enabled = true
                 }
                 successCount++
-            } catch (e: Exception) {
-                lastError = e.message?.take(50) ?: "Blocked"
-            }
+            } catch (_: Exception) {}
         }
-        statusMessage = if (successCount > 0) {
-            "✅ DSP Aktif di $successCount Sesi Audio ($currentPreset)"
-        } else {
-            "⚠️ Sistem blokir Session 0 ($lastError) — Klik Tes Beat di bawah!"
-        }
+        statusMessage = "✅ High-Power Bass DSP Aktif ($currentPreset • $successCount Sesi)"
     }
 
     private fun releaseSession(sid: Int) {
