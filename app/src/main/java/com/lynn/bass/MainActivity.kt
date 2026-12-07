@@ -6,13 +6,21 @@ import android.content.pm.PackageManager
 import android.graphics.Color
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
+import android.media.AudioAttributes
+import android.media.AudioFormat
+import android.media.AudioTrack
 import android.os.Build
 import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
 import android.view.Gravity
 import android.widget.*
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.app.ActivityCompat
 import androidx.core.content.ContextCompat
+import kotlin.math.PI
+import kotlin.math.exp
+import kotlin.math.sin
 
 class MainActivity : AppCompatActivity() {
 
@@ -24,7 +32,11 @@ class MainActivity : AppCompatActivity() {
     private lateinit var sbSub: SeekBar
     private lateinit var sbLoud: SeekBar
     private lateinit var btnPower: Button
+    private lateinit var btnTestBeat: Button
     private var selectedPreset = "ROG Sub-Bass"
+    @Volatile private var isPlayingBeat = false
+    private var testAudioTrack: AudioTrack? = null
+    private val uiHandler = Handler(Looper.getMainLooper())
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -42,7 +54,7 @@ class MainActivity : AppCompatActivity() {
         }
 
         val badge = TextView(this).apply {
-            text = "🌸 ROG x SAKURA AUDIO ENGINE • GLOBAL DSP"
+            text = "🌸 ROG x SAKURA AUDIO ENGINE • DIRECT DSP"
             textSize = 11f
             setTypeface(null, Typeface.BOLD)
             setTextColor(Color.parseColor("#FF75A8"))
@@ -62,13 +74,12 @@ class MainActivity : AppCompatActivity() {
         }
 
         val subTitle = TextView(this).apply {
-            text = "Sub-Bass Booster + Anti-Clipping Limiter untuk Semua Aplikasi & Game"
+            text = "Nyalakan Engine dulu baru Play lagu di pemutar musikmu (Auto-Detect Session)"
             textSize = 13f
             setTextColor(Color.parseColor("#D9B8C8"))
             setPadding(0, 0, 0, 28)
         }
 
-        // Card Preset Cepat
         val cardPreset = makeCard()
         cardPreset.addView(makeLabel("🎮 Pilih Mode Audio Gaming"))
 
@@ -105,10 +116,10 @@ class MainActivity : AppCompatActivity() {
                 setOnClickListener {
                     selectedPreset = name
                     when (name) {
-                        "ROG Sub-Bass" -> { sbBass.progress = 880; sbSub.progress = 13; sbLoud.progress = 380 }
-                        "JKT48 Live Concert" -> { sbBass.progress = 780; sbSub.progress = 11; sbLoud.progress = 450 }
-                        "Extreme Headphone" -> { sbBass.progress = 1000; sbSub.progress = 15; sbLoud.progress = 520 }
-                        "FPS Footstep" -> { sbBass.progress = 620; sbSub.progress = 8; sbLoud.progress = 600 }
+                        "ROG Sub-Bass" -> { sbBass.progress = 920; sbSub.progress = 14; sbLoud.progress = 550 }
+                        "JKT48 Live Concert" -> { sbBass.progress = 820; sbSub.progress = 12; sbLoud.progress = 600 }
+                        "Extreme Headphone" -> { sbBass.progress = 1000; sbSub.progress = 15; sbLoud.progress = 750 }
+                        "FPS Footstep" -> { sbBass.progress = 650; sbSub.progress = 9; sbLoud.progress = 700 }
                     }
                     refreshPresetButtons()
                     if (BassEngineService.isRunning) pushServiceUpdate()
@@ -121,26 +132,25 @@ class MainActivity : AppCompatActivity() {
         cardPreset.addView(row2)
         refreshPresetButtons()
 
-        // Card Slider Manual
         val cardSliders = makeCard().apply {
             (layoutParams as LinearLayout.LayoutParams).topMargin = 22
         }
 
-        tvBassVal = makeLabel("🔊 Bass Boost Punch: 88%")
-        sbBass = makeSeekBar(1000, 880) { p ->
+        tvBassVal = makeLabel("🔊 Bass Boost Punch: 92%")
+        sbBass = makeSeekBar(1000, 920) { p ->
             tvBassVal.text = "🔊 Bass Boost Punch: ${p / 10}%"
             if (BassEngineService.isRunning) pushServiceUpdate()
         }
 
-        tvSubVal = makeLabel("💥 Sub-Bass Gaming (32–60Hz): +13 dB")
-        sbSub = makeSeekBar(15, 13) { p ->
-            tvSubVal.text = "💥 Sub-Bass Gaming (32–60Hz): +$p dB"
+        tvSubVal = makeLabel("💥 Sub-Bass Punch (60–250Hz): +14 dB")
+        sbSub = makeSeekBar(15, 14) { p ->
+            tvSubVal.text = "💥 Sub-Bass Punch (60–250Hz): +$p dB"
             if (BassEngineService.isRunning) pushServiceUpdate()
         }
 
-        tvLoudVal = makeLabel("⚡ Clarity & Loudness Enhancer: +3.8 dB")
-        sbLoud = makeSeekBar(800, 380) { p ->
-            tvLoudVal.text = "⚡ Clarity & Loudness Enhancer: +${String.format("%.1f", p / 100f)} dB"
+        tvLoudVal = makeLabel("⚡ Pre-Amp & Loudness Boost: +11.0 dB")
+        sbLoud = makeSeekBar(800, 550) { p ->
+            tvLoudVal.text = "⚡ Pre-Amp & Loudness Boost: +${String.format("%.1f", (p * 2) / 100f)} dB"
             if (BassEngineService.isRunning) pushServiceUpdate()
         }
 
@@ -153,7 +163,7 @@ class MainActivity : AppCompatActivity() {
             textSize = 13f
             gravity = Gravity.CENTER
             setTextColor(Color.parseColor("#FF9EC2"))
-            setPadding(0, 28, 0, 20)
+            setPadding(0, 24, 0, 18)
         }
 
         btnPower = Button(this).apply {
@@ -161,7 +171,7 @@ class MainActivity : AppCompatActivity() {
             textSize = 15f
             setTypeface(null, Typeface.BOLD)
             setTextColor(Color.WHITE)
-            layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 136)
+            layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 132)
             background = GradientDrawable().apply {
                 setColor(Color.parseColor("#FF2E78")); cornerRadius = 34f
             }
@@ -170,7 +180,7 @@ class MainActivity : AppCompatActivity() {
                     pushServiceUpdate()
                     text = "🛑 MATIKAN GAMING BASS ENGINE"
                     background = GradientDrawable().apply { setColor(Color.parseColor("#8E1C46")); cornerRadius = 34f }
-                    tvStatus.text = "Status: ✅ Gaming DSP Aktif ($selectedPreset)"
+                    uiHandler.postDelayed({ tvStatus.text = "Status: ${BassEngineService.statusMessage}" }, 350)
                 } else {
                     val stopIntent = Intent(this@MainActivity, BassEngineService::class.java).apply {
                         action = BassEngineService.ACTION_STOP
@@ -183,20 +193,90 @@ class MainActivity : AppCompatActivity() {
             }
         }
 
+        btnTestBeat = Button(this).apply {
+            text = "🥁 TES BEAT SUB-BASS SEKARANG (BEFORE / AFTER)"
+            textSize = 13f
+            setTypeface(null, Typeface.BOLD)
+            setTextColor(Color.parseColor("#FFD1E3"))
+            layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 118).apply { topMargin = 16 }
+            background = GradientDrawable().apply {
+                setColor(Color.parseColor("#2A1329")); cornerRadius = 30f
+                setStroke(2, Color.parseColor("#FF4D8D"))
+            }
+            setOnClickListener {
+                if (!isPlayingBeat) startSubBassBeatTest() else stopSubBassBeatTest()
+            }
+        }
+
         box.addView(badge); box.addView(title); box.addView(subTitle)
         box.addView(cardPreset); box.addView(cardSliders)
-        box.addView(tvStatus); box.addView(btnPower)
+        box.addView(tvStatus); box.addView(btnPower); box.addView(btnTestBeat)
         root.addView(box)
         setContentView(root)
     }
 
-    private fun pushServiceUpdate() {
+    private fun startSubBassBeatTest() {
+        isPlayingBeat = true
+        btnTestBeat.text = "⏹️ HENTIKAN TES BEAT BASS"
+        Thread {
+            val sr = 44100
+            val minBuf = AudioTrack.getMinBufferSize(sr, AudioFormat.CHANNEL_OUT_MONO, AudioFormat.ENCODING_PCM_16BIT)
+            val track = AudioTrack.Builder()
+                .setAudioAttributes(
+                    AudioAttributes.Builder()
+                        .setUsage(AudioAttributes.USAGE_MEDIA)
+                        .setContentType(AudioAttributes.CONTENT_TYPE_MUSIC)
+                        .build()
+                )
+                .setAudioFormat(
+                    AudioFormat.Builder()
+                        .setEncoding(AudioFormat.ENCODING_PCM_16BIT)
+                        .setSampleRate(sr)
+                        .setChannelMask(AudioFormat.CHANNEL_OUT_MONO)
+                        .build()
+                )
+                .setBufferSizeInBytes(minBuf * 2)
+                .setTransferMode(AudioTrack.TRANSFER_STREAM)
+                .build()
+
+            testAudioTrack = track
+            val sid = track.audioSessionId
+            runOnUiThread {
+                pushServiceUpdate(sid)
+                uiHandler.postDelayed({ tvStatus.text = "Status: ${BassEngineService.statusMessage}" }, 300)
+            }
+
+            track.play()
+            val beatSamples = sr / 2 // 120 BPM kick + 808 sub-bass
+            val buf = ShortArray(beatSamples)
+            while (isPlayingBeat) {
+                for (i in 0 until beatSamples) {
+                    val t = i.toDouble() / sr
+                    // Punch kick (140Hz turun ke 52Hz) + 808 sub-bass sustain
+                    val freq = 52.0 + 95.0 * exp(-t * 28.0)
+                    val env = exp(-t * 4.5)
+                    val sample = (sin(2.0 * PI * freq * t) * env * 22000.0).toInt().coerceIn(-32767, 32767)
+                    buf[i] = sample.toShort()
+                }
+                track.write(buf, 0, buf.size)
+            }
+            try { track.stop(); track.release() } catch (_: Exception) {}
+        }.start()
+    }
+
+    private fun stopSubBassBeatTest() {
+        isPlayingBeat = false
+        btnTestBeat.text = "🥁 TES BEAT SUB-BASS SEKARANG (BEFORE / AFTER)"
+    }
+
+    private fun pushServiceUpdate(extraSid: Int = -1) {
         val intent = Intent(this, BassEngineService::class.java).apply {
             action = BassEngineService.ACTION_UPDATE
             putExtra("bass", sbBass.progress)
             putExtra("subGain", sbSub.progress.toFloat())
             putExtra("loudness", sbLoud.progress)
             putExtra("preset", selectedPreset)
+            if (extraSid > 0) putExtra("testSessionId", extraSid)
         }
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) startForegroundService(intent)
         else startService(intent)
@@ -225,5 +305,10 @@ class MainActivity : AppCompatActivity() {
             override fun onStartTrackingTouch(s: SeekBar?) {}
             override fun onStopTrackingTouch(s: SeekBar?) {}
         })
+    }
+
+    override fun onDestroy() {
+        stopSubBassBeatTest()
+        super.onDestroy()
     }
 }

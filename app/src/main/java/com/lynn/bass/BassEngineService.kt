@@ -1,11 +1,8 @@
 package com.lynn.bass
 
 import android.app.*
-import android.content.Intent
-import android.media.audiofx.BassBoost
-import android.media.audiofx.DynamicsProcessing
-import android.media.audiofx.Equalizer
-import android.media.audiofx.LoudnessEnhancer
+import android.content.*
+import android.media.audiofx.*
 import android.os.Build
 import android.os.IBinder
 
@@ -15,23 +12,57 @@ class BassEngineService : Service() {
         const val ACTION_UPDATE = "com.lynn.bass.UPDATE"
         const val ACTION_STOP = "com.lynn.bass.STOP"
         var isRunning = false
-        var currentBass = 850
-        var currentSubGain = 12f
-        var currentLoudness = 350
+        var currentBass = 900
+        var currentSubGain = 14f
+        var currentLoudness = 500
         var currentPreset = "ROG Sub-Bass"
         var statusMessage = "Siap dinyalakan"
+        val activeSessions = LinkedHashSet<Int>().apply { add(0) }
     }
 
-    private var bassBoost: BassBoost? = null
-    private var equalizer: Equalizer? = null
-    private var loudness: LoudnessEnhancer? = null
-    private var dynamics: DynamicsProcessing? = null
+    private data class SessionFx(
+        var bass: BassBoost? = null,
+        var eq: Equalizer? = null,
+        var loud: LoudnessEnhancer? = null
+    )
+
+    private val fxMap = HashMap<Int, SessionFx>()
+
+    private val sessionReceiver = object : BroadcastReceiver() {
+        override fun onReceive(context: Context?, intent: Intent?) {
+            val sid = intent?.getIntExtra(AudioEffect.EXTRA_AUDIO_SESSION, -1) ?: -1
+            if (sid <= 0) return
+            when (intent?.action) {
+                AudioEffect.ACTION_OPEN_AUDIO_EFFECT_CONTROL_SESSION -> {
+                    activeSessions.add(sid)
+                    if (isRunning) applyToAllSessions()
+                }
+                AudioEffect.ACTION_CLOSE_AUDIO_EFFECT_CONTROL_SESSION -> {
+                    activeSessions.remove(sid)
+                    releaseSession(sid)
+                }
+            }
+        }
+    }
+
+    override fun onCreate() {
+        super.onCreate()
+        val filter = IntentFilter().apply {
+            addAction(AudioEffect.ACTION_OPEN_AUDIO_EFFECT_CONTROL_SESSION)
+            addAction(AudioEffect.ACTION_CLOSE_AUDIO_EFFECT_CONTROL_SESSION)
+        }
+        if (Build.VERSION.SDK_INT >= 33) {
+            registerReceiver(sessionReceiver, filter, RECEIVER_EXPORTED)
+        } else {
+            registerReceiver(sessionReceiver, filter)
+        }
+    }
 
     override fun onBind(intent: Intent?): IBinder? = null
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         if (intent?.action == ACTION_STOP) {
-            releaseEffects()
+            releaseAll()
             isRunning = false
             statusMessage = "Engine dimatikan"
             stopForeground(STOP_FOREGROUND_REMOVE)
@@ -39,13 +70,16 @@ class BassEngineService : Service() {
             return START_NOT_STICKY
         }
 
+        val testSid = intent?.getIntExtra("testSessionId", -1) ?: -1
+        if (testSid > 0) activeSessions.add(testSid)
+
         currentBass = intent?.getIntExtra("bass", currentBass) ?: currentBass
         currentSubGain = intent?.getFloatExtra("subGain", currentSubGain) ?: currentSubGain
         currentLoudness = intent?.getIntExtra("loudness", currentLoudness) ?: currentLoudness
         currentPreset = intent?.getStringExtra("preset") ?: currentPreset
 
         startForegroundNotif()
-        applyGamingAudioDsp()
+        applyToAllSessions()
         isRunning = true
         return START_STICKY
     }
@@ -61,104 +95,79 @@ class BassEngineService : Service() {
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
         )
         val notif = Notification.Builder(this, chId)
-            .setContentTitle("🎧 LynnBass Gaming DSP Aktif")
-            .setContentText("Preset: $currentPreset • Sub-Bass +${currentSubGain.toInt()}dB")
+            .setContentTitle("🎧 LynnBass DSP Aktif (${activeSessions.size} Sesi)")
+            .setContentText("$currentPreset • Bass ${currentBass / 10}% • +${currentSubGain.toInt()}dB")
             .setSmallIcon(android.R.drawable.ic_lock_silent_mode_off)
             .setContentIntent(pi)
             .build()
         startForeground(48, notif)
     }
 
-    private fun applyGamingAudioDsp() {
-        try {
-            // Session 0 = Global Output Mix (mempengaruhi semua pemutar musik, YouTube, & game)
-            if (bassBoost == null) {
-                bassBoost = BassBoost(100, 0).apply { enabled = true }
-            }
-            bassBoost?.apply {
-                if (strengthSupported) setStrength(currentBass.coerceIn(0, 1000).toShort())
-                enabled = true
-            }
+    private fun applyToAllSessions() {
+        var successCount = 0
+        var lastError = ""
+        for (sid in activeSessions.toList()) {
+            try {
+                val fx = fxMap.getOrPut(sid) { SessionFx() }
 
-            if (loudness == null) {
-                loudness = LoudnessEnhancer(0).apply { enabled = true }
-            }
-            loudness?.apply {
-                setTargetGain(currentLoudness.coerceIn(0, 1000))
-                enabled = true
-            }
-
-            if (equalizer == null) {
-                equalizer = Equalizer(100, 0).apply { enabled = true }
-            }
-            equalizer?.let { eq ->
-                val bands = eq.numberOfBands.toInt()
-                val minLvl = eq.bandLevelRange[0]
-                val maxLvl = eq.bandLevelRange[1]
-                for (b in 0 until bands) {
-                    val freqHz = eq.getCenterFreq(b.toShort()) / 1000
-                    val ratio = when {
-                        freqHz <= 120 -> (currentSubGain / 15f).coerceIn(0f, 1f) // Sub & Punch Bass maksimal
-                        freqHz <= 400 -> (currentSubGain / 25f).coerceIn(0f, 0.6f) // Warm Low-Mid
-                        freqHz in 1000..3500 -> 0.25f // Jaga vokal tetap jernih
-                        else -> 0.45f // Clarity treble ala ROG
-                    }
-                    val target = (maxLvl * ratio).toInt().coerceIn(minLvl.toInt(), maxLvl.toInt())
-                    eq.setBandLevel(b.toShort(), target.toShort())
-                }
-                eq.enabled = true
-            }
-
-            // DynamicsProcessing: Multi-band Sub-Bass + Anti-Clipping Limiter khas HP Gaming
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
-                dynamics?.release()
-                val cfg = DynamicsProcessing.Config.Builder(
-                    DynamicsProcessing.VARIANT_FAVOR_FREQUENCY_RESOLUTION,
-                    2, true, 5, true, 5, true, 5, true
-                ).build()
-                dynamics = DynamicsProcessing(100, 0, cfg).apply {
-                    val freqs = floatArrayOf(55f, 120f, 500f, 2500f, 10000f)
-                    val gains = floatArrayOf(
-                        currentSubGain,
-                        currentSubGain * 0.75f,
-                        -1.5f,
-                        2.5f,
-                        4.0f
-                    )
-                    for (ch in 0 until 2) {
-                        for (band in 0 until 5) {
-                            val eqBand = getPreEqBandByChannelIndex(ch, band)
-                            eqBand.isEnabled = true
-                            eqBand.cutoffFrequency = freqs[band]
-                            eqBand.gain = gains[band]
-                        }
-                        val limiter = getLimiterByChannelIndex(ch)
-                        limiter.isEnabled = true
-                        limiter.threshold = -1.5f
-                        limiter.ratio = 10f
-                        limiter.attackTime = 2f
-                        limiter.releaseTime = 60f
-                        limiter.postGain = 2.0f
-                    }
+                if (fx.bass == null) fx.bass = BassBoost(1000, sid)
+                fx.bass?.apply {
+                    if (strengthSupported) setStrength(currentBass.coerceIn(0, 1000).toShort())
                     enabled = true
                 }
+
+                if (fx.eq == null) fx.eq = Equalizer(1000, sid)
+                fx.eq?.let { eq ->
+                    val bands = eq.numberOfBands.toInt()
+                    val minLvl = eq.bandLevelRange[0].toInt()
+                    val maxLvl = eq.bandLevelRange[1].toInt()
+                    for (b in 0 until bands) {
+                        val freqHz = eq.getCenterFreq(b.toShort()) / 1000
+                        // Fokus 60Hz - 250Hz supaya tembus di speaker HP maupun headset!
+                        val lvl = when {
+                            freqHz <= 100 -> maxLvl
+                            freqHz <= 260 -> (maxLvl * 0.85).toInt()
+                            freqHz <= 600 -> (minLvl * 0.25).toInt() // Cut boxy mid biar bass terasa dalam
+                            freqHz in 1000..4000 -> (maxLvl * 0.30).toInt()
+                            else -> (maxLvl * 0.50).toInt()
+                        }
+                        eq.setBandLevel(b.toShort(), lvl.coerceIn(minLvl, maxLvl).toShort())
+                    }
+                    eq.enabled = true
+                }
+
+                if (fx.loud == null) fx.loud = LoudnessEnhancer(sid)
+                fx.loud?.apply {
+                    setTargetGain((currentLoudness * 2).coerceIn(0, 1600))
+                    enabled = true
+                }
+                successCount++
+            } catch (e: Exception) {
+                lastError = e.message?.take(50) ?: "Blocked"
             }
-            statusMessage = "✅ Gaming DSP Aktif ($currentPreset)"
-        } catch (e: Exception) {
-            statusMessage = "⚠️ DSP Terbatas di ROM ini: ${e.message?.take(60)}"
+        }
+        statusMessage = if (successCount > 0) {
+            "✅ DSP Aktif di $successCount Sesi Audio ($currentPreset)"
+        } else {
+            "⚠️ Sistem blokir Session 0 ($lastError) — Klik Tes Beat di bawah!"
         }
     }
 
-    private fun releaseEffects() {
-        try { bassBoost?.release() } catch (_: Exception) {}
-        try { equalizer?.release() } catch (_: Exception) {}
-        try { loudness?.release() } catch (_: Exception) {}
-        try { if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) dynamics?.release() } catch (_: Exception) {}
-        bassBoost = null; equalizer = null; loudness = null; dynamics = null
+    private fun releaseSession(sid: Int) {
+        fxMap.remove(sid)?.let {
+            try { it.bass?.release() } catch (_: Exception) {}
+            try { it.eq?.release() } catch (_: Exception) {}
+            try { it.loud?.release() } catch (_: Exception) {}
+        }
+    }
+
+    private fun releaseAll() {
+        fxMap.keys.toList().forEach { releaseSession(it) }
     }
 
     override fun onDestroy() {
-        releaseEffects()
+        try { unregisterReceiver(sessionReceiver) } catch (_: Exception) {}
+        releaseAll()
         isRunning = false
         super.onDestroy()
     }
