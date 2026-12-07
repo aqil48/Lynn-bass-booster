@@ -38,7 +38,7 @@ class MainActivity : AppCompatActivity() {
     private lateinit var sbLoud: SeekBar
     private lateinit var btnPower: Button
     private lateinit var btnTestBeat: Button
-    private var selectedPreset = "ROG Sub-Bass"
+    private var selectedPreset = "Daily Smooth"
     @Volatile private var isPlayingBeat = false
     private val uiHandler = Handler(Looper.getMainLooper())
 
@@ -58,7 +58,7 @@ class MainActivity : AppCompatActivity() {
         }
 
         val badge = TextView(this).apply {
-            text = "🌸 ROG x SAKURA AUDIO ENGINE • HIGH POWER"
+            text = "🌸 ROG x SAKURA AUDIO ENGINE • PRO EDITION"
             textSize = 11f
             setTypeface(null, Typeface.BOLD)
             setTextColor(Color.parseColor("#FF75A8"))
@@ -79,25 +79,23 @@ class MainActivity : AppCompatActivity() {
         }
 
         val subTitle = TextView(this).apply {
-            text = "Sub-Bass Punch + Pre-Amp Loudness (Tanpa Pemotong Volume)"
+            text = "Daily Smooth, MOBA Arena, & High-Power Sub-Bass DSP"
             textSize = 13f
             setTextColor(Color.parseColor("#D9B8C8"))
             setPadding(0, 0, 0, 28)
         }
 
         val cardPreset = makeCard()
-        cardPreset.addView(makeLabel("🎮 Pilih Mode Audio Gaming"))
+        cardPreset.addView(makeLabel("🎮 Pilih Mode Audio (6 Preset)"))
 
-        val row1 = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
-        val row2 = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            layoutParams = LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT,
-                LinearLayout.LayoutParams.WRAP_CONTENT
-            ).apply { topMargin = 14 }
-        }
-
-        val presets = listOf("ROG Sub-Bass", "JKT48 Live Concert", "Extreme Headphone", "FPS Footstep")
+        val presets = listOf(
+            "Daily Smooth",
+            "MOBA Arena",
+            "ROG Sub-Bass",
+            "JKT48 Live Concert",
+            "Extreme Headphone",
+            "FPS Footstep"
+        )
         val presetBtns = mutableListOf<Button>()
 
         fun refreshPresetButtons() {
@@ -112,52 +110,64 @@ class MainActivity : AppCompatActivity() {
             }
         }
 
-        presets.forEachIndexed { i, name ->
-            val b = Button(this).apply {
-                text = name
-                textSize = 12f
-                isAllCaps = false
-                setTypeface(null, Typeface.BOLD)
-                layoutParams = LinearLayout.LayoutParams(0, 108, 1f).apply {
-                    if (i % 2 == 0) rightMargin = 12
-                }
-                setOnClickListener {
-                    selectedPreset = name
-                    when (name) {
-                        "ROG Sub-Bass" -> { sbBass.progress = 920; sbSub.progress = 14; sbLoud.progress = 550 }
-                        "JKT48 Live Concert" -> { sbBass.progress = 820; sbSub.progress = 12; sbLoud.progress = 600 }
-                        "Extreme Headphone" -> { sbBass.progress = 1000; sbSub.progress = 15; sbLoud.progress = 750 }
-                        "FPS Footstep" -> { sbBass.progress = 650; sbSub.progress = 9; sbLoud.progress = 700 }
-                    }
-                    refreshPresetButtons()
-                    if (BassEngineService.isRunning) pushServiceUpdate()
-                }
+        for (rowIdx in 0 until 3) {
+            val row = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                layoutParams = LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.MATCH_PARENT,
+                    LinearLayout.LayoutParams.WRAP_CONTENT
+                ).apply { if (rowIdx > 0) topMargin = 14 }
             }
-            presetBtns.add(b)
-            if (i < 2) row1.addView(b) else row2.addView(b)
+            for (colIdx in 0 until 2) {
+                val idx = rowIdx * 2 + colIdx
+                val name = presets[idx]
+                val b = Button(this).apply {
+                    text = name
+                    textSize = 12f
+                    isAllCaps = false
+                    setTypeface(null, Typeface.BOLD)
+                    layoutParams = LinearLayout.LayoutParams(0, 104, 1f).apply {
+                        if (colIdx == 0) rightMargin = 12
+                    }
+                    setOnClickListener {
+                        selectedPreset = name
+                        when (name) {
+                            "Daily Smooth" -> { sbBass.progress = 420; sbSub.progress = 5; sbLoud.progress = 150 }
+                            "MOBA Arena" -> { sbBass.progress = 800; sbSub.progress = 11; sbLoud.progress = 375 }
+                            "ROG Sub-Bass" -> { sbBass.progress = 920; sbSub.progress = 14; sbLoud.progress = 550 }
+                            "JKT48 Live Concert" -> { sbBass.progress = 820; sbSub.progress = 12; sbLoud.progress = 600 }
+                            "Extreme Headphone" -> { sbBass.progress = 1000; sbSub.progress = 15; sbLoud.progress = 750 }
+                            "FPS Footstep" -> { sbBass.progress = 650; sbSub.progress = 9; sbLoud.progress = 700 }
+                        }
+                        refreshPresetButtons()
+                        if (BassEngineService.isRunning) pushServiceUpdate()
+                    }
+                }
+                presetBtns.add(b)
+                row.addView(b)
+            }
+            cardPreset.addView(row)
         }
-        cardPreset.addView(row1)
-        cardPreset.addView(row2)
         refreshPresetButtons()
 
         val cardSliders = makeCard().apply {
             (layoutParams as LinearLayout.LayoutParams).topMargin = 22
         }
 
-        tvBassVal = makeLabel("🔊 Bass Boost Punch: 92%")
-        sbBass = makeSeekBar(1000, 920) { p ->
+        tvBassVal = makeLabel("🔊 Bass Boost Punch: 42%")
+        sbBass = makeSeekBar(1000, 420) { p ->
             tvBassVal.text = "🔊 Bass Boost Punch: ${p / 10}%"
             if (BassEngineService.isRunning) pushServiceUpdate()
         }
 
-        tvSubVal = makeLabel("💥 Sub-Bass Punch (60–250Hz): +14 dB")
-        sbSub = makeSeekBar(15, 14) { p ->
+        tvSubVal = makeLabel("💥 Sub-Bass Punch (60–250Hz): +5 dB")
+        sbSub = makeSeekBar(15, 5) { p ->
             tvSubVal.text = "💥 Sub-Bass Punch (60–250Hz): +$p dB"
             if (BassEngineService.isRunning) pushServiceUpdate()
         }
 
-        tvLoudVal = makeLabel("⚡ Pre-Amp & Loudness Boost: +11.0 dB")
-        sbLoud = makeSeekBar(800, 550) { p ->
+        tvLoudVal = makeLabel("⚡ Pre-Amp & Loudness Boost: +3.0 dB")
+        sbLoud = makeSeekBar(800, 150) { p ->
             tvLoudVal.text = "⚡ Pre-Amp & Loudness Boost: +${String.format("%.1f", (p * 2) / 100f)} dB"
             if (BassEngineService.isRunning) pushServiceUpdate()
         }
