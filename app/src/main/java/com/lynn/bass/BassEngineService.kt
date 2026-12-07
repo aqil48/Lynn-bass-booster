@@ -5,6 +5,7 @@ import android.content.*
 import android.media.audiofx.*
 import android.os.Build
 import android.os.IBinder
+import androidx.core.content.ContextCompat
 
 class BassEngineService : Service() {
 
@@ -51,11 +52,7 @@ class BassEngineService : Service() {
             addAction(AudioEffect.ACTION_OPEN_AUDIO_EFFECT_CONTROL_SESSION)
             addAction(AudioEffect.ACTION_CLOSE_AUDIO_EFFECT_CONTROL_SESSION)
         }
-        if (Build.VERSION.SDK_INT >= 33) {
-            registerReceiver(sessionReceiver, filter, RECEIVER_EXPORTED)
-        } else {
-            registerReceiver(sessionReceiver, filter)
-        }
+        ContextCompat.registerReceiver(this, sessionReceiver, filter, ContextCompat.RECEIVER_EXPORTED)
     }
 
     override fun onBind(intent: Intent?): IBinder? = null
