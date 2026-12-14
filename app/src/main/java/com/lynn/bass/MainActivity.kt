@@ -86,7 +86,7 @@ class MainActivity : AppCompatActivity() {
         }
 
         val cardPreset = makeCard()
-        cardPreset.addView(makeLabel("🎮 Pilih Mode Audio (6 Preset)"))
+        cardPreset.addView(makeLabel("🎮 Pilih Mode Audio (7 Preset)"))
 
         val presets = listOf(
             "Daily Smooth",
@@ -94,7 +94,8 @@ class MainActivity : AppCompatActivity() {
             "ROG Sub-Bass",
             "JKT48 Live Concert",
             "Extreme Headphone",
-            "FPS Footstep"
+            "FPS Footstep",
+            "iPhone 18 Pro"
         )
         val presetBtns = mutableListOf<Button>()
 
@@ -110,7 +111,7 @@ class MainActivity : AppCompatActivity() {
             }
         }
 
-        for (rowIdx in 0 until 3) {
+        presets.chunked(2).forEachIndexed { rowIdx, rowItems ->
             val row = LinearLayout(this).apply {
                 orientation = LinearLayout.HORIZONTAL
                 layoutParams = LinearLayout.LayoutParams(
@@ -118,29 +119,28 @@ class MainActivity : AppCompatActivity() {
                     LinearLayout.LayoutParams.WRAP_CONTENT
                 ).apply { if (rowIdx > 0) topMargin = 14 }
             }
-            for (colIdx in 0 until 2) {
-                val idx = rowIdx * 2 + colIdx
-                val name = presets[idx]
+            rowItems.forEachIndexed { colIdx, name ->
                 val b = Button(this).apply {
                     text = name
                     textSize = 12f
                     isAllCaps = false
                     setTypeface(null, Typeface.BOLD)
-                    layoutParams = LinearLayout.LayoutParams(0, 104, 1f).apply {
-                        if (colIdx == 0) rightMargin = 12
+                    layoutParams = LinearLayout.LayoutParams(0, 106, 1f).apply {
+                        if (colIdx == 0 && rowItems.size > 1) rightMargin = 14
                     }
                     setOnClickListener {
                         selectedPreset = name
                         when (name) {
-                            "Daily Smooth" -> { sbBass.progress = 420; sbSub.progress = 5; sbLoud.progress = 150 }
-                            "MOBA Arena" -> { sbBass.progress = 800; sbSub.progress = 11; sbLoud.progress = 375 }
-                            "ROG Sub-Bass" -> { sbBass.progress = 920; sbSub.progress = 14; sbLoud.progress = 550 }
-                            "JKT48 Live Concert" -> { sbBass.progress = 820; sbSub.progress = 12; sbLoud.progress = 600 }
+                            "Daily Smooth" -> { sbBass.progress = 420; sbSub.progress = 5; sbLoud.progress = 260 }
+                            "MOBA Arena" -> { sbBass.progress = 550; sbSub.progress = 8; sbLoud.progress = 420 }
+                            "ROG Sub-Bass" -> { sbBass.progress = 920; sbSub.progress = 14; sbLoud.progress = 650 }
+                            "JKT48 Live Concert" -> { sbBass.progress = 680; sbSub.progress = 11; sbLoud.progress = 520 }
                             "Extreme Headphone" -> { sbBass.progress = 1000; sbSub.progress = 15; sbLoud.progress = 750 }
-                            "FPS Footstep" -> { sbBass.progress = 650; sbSub.progress = 9; sbLoud.progress = 700 }
+                            "FPS Footstep" -> { sbBass.progress = 350; sbSub.progress = 3; sbLoud.progress = 800 }
+                            "iPhone 18 Pro" -> { sbBass.progress = 760; sbSub.progress = 11; sbLoud.progress = 580 }
                         }
                         refreshPresetButtons()
-                        if (BassEngineService.isRunning) pushServiceUpdate()
+                        if (BassEngineService.isRunning) syncServiceState()
                     }
                 }
                 presetBtns.add(b)
