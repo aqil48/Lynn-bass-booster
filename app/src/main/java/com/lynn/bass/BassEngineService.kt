@@ -30,9 +30,7 @@ class BassEngineService : Service() {
         var currentSubGain = 14f
         var currentLoudness = 550
         var currentPreset = "ROG Sub-Bass"
-        var val modeTag = if (headsetOn) "🎧 Headset DSP" else "📱 Speaker DSP"
-        val engineTag = if (dpCount > 0) "32-Bit MBC+EQ" else "Standard"
-        statusMessage = "✅ $modeTag [$engineTag] • $currentPreset ($successCount Sesi)"
+        var statusMessage = "Siap dinyalakan"
         val activeSessions = LinkedHashSet<Int>().apply { add(0) }
     }
 
@@ -76,9 +74,7 @@ class BassEngineService : Service() {
         if (intent?.action == ACTION_STOP) {
             releaseAll()
             isRunning = false
-            val modeTag = if (headsetOn) "🎧 Headset DSP" else "📱 Speaker DSP"
-        val engineTag = if (dpCount > 0) "32-Bit MBC+EQ" else "Standard"
-        statusMessage = "✅ $modeTag [$engineTag] • $currentPreset ($successCount Sesi)"
+            statusMessage = "Engine dimatikan"
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
                 stopForeground(STOP_FOREGROUND_REMOVE)
             } else {
