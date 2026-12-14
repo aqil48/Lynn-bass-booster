@@ -86,7 +86,7 @@ class MainActivity : AppCompatActivity() {
         }
 
         val cardPreset = makeCard()
-        cardPreset.addView(makeLabel("🎮 Pilih Mode Audio (7 Preset)"))
+        cardPreset.addView(makeLabel("🎮 Pilih Mode Audio (8 Preset)"))
 
         val presets = listOf(
             "Daily Smooth",
@@ -95,7 +95,8 @@ class MainActivity : AppCompatActivity() {
             "JKT48 Live Concert",
             "Extreme Headphone",
             "FPS Footstep",
-            "iPhone 18 Pro"
+            "iPhone 18 Pro Headset",
+            "Deep Sub-Bass Headset"
         )
         val presetBtns = mutableListOf<Button>()
 
@@ -137,7 +138,16 @@ class MainActivity : AppCompatActivity() {
                             "JKT48 Live Concert" -> { sbBass.progress = 680; sbSub.progress = 11; sbLoud.progress = 520 }
                             "Extreme Headphone" -> { sbBass.progress = 1000; sbSub.progress = 15; sbLoud.progress = 750 }
                             "FPS Footstep" -> { sbBass.progress = 350; sbSub.progress = 3; sbLoud.progress = 800 }
-                            "iPhone 18 Pro" -> { sbBass.progress = 760; sbSub.progress = 11; sbLoud.progress = 580 }
+                            "iPhone 18 Pro Headset" -> { sbBass.progress = 780; sbSub.progress = 12; sbLoud.progress = 560 }
+                            "Deep Sub-Bass Headset" -> { sbBass.progress = 940; sbSub.progress = 15; sbLoud.progress = 640 }
+                        }
+                            "MOBA Arena" -> { sbBass.progress = 550; sbSub.progress = 8; sbLoud.progress = 420 }
+                            "ROG Sub-Bass" -> { sbBass.progress = 920; sbSub.progress = 14; sbLoud.progress = 650 }
+                            "JKT48 Live Concert" -> { sbBass.progress = 680; sbSub.progress = 11; sbLoud.progress = 520 }
+                            "Extreme Headphone" -> { sbBass.progress = 1000; sbSub.progress = 15; sbLoud.progress = 750 }
+                            "FPS Footstep" -> { sbBass.progress = 350; sbSub.progress = 3; sbLoud.progress = 800 }
+                            "iPhone 18 Pro Headset",
+            "Deep Sub-Bass Headset" -> { sbBass.progress = 760; sbSub.progress = 11; sbLoud.progress = 580 }
                         }
                         refreshPresetButtons()
                         if (BassEngineService.isRunning) syncServiceState()

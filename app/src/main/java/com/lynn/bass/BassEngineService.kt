@@ -10,6 +10,9 @@ import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
 import android.media.audiofx.AudioEffect
+import android.media.AudioDeviceInfo
+import android.media.AudioManager
+import android.media.audiofx.DynamicsProcessing
 import android.media.audiofx.BassBoost
 import android.media.audiofx.Equalizer
 import android.media.audiofx.LoudnessEnhancer
@@ -27,7 +30,9 @@ class BassEngineService : Service() {
         var currentSubGain = 14f
         var currentLoudness = 550
         var currentPreset = "ROG Sub-Bass"
-        var statusMessage = "Siap dinyalakan"
+        var val modeTag = if (headsetOn) "🎧 Headset DSP" else "📱 Speaker DSP"
+        val engineTag = if (dpCount > 0) "32-Bit MBC+EQ" else "Standard"
+        statusMessage = "✅ $modeTag [$engineTag] • $currentPreset ($successCount Sesi)"
         val activeSessions = LinkedHashSet<Int>().apply { add(0) }
     }
 
@@ -35,7 +40,7 @@ class BassEngineService : Service() {
         var bass: BassBoost? = null,
         var eq: Equalizer? = null,
         var loud: LoudnessEnhancer? = null
-    )
+    , var dp: DynamicsProcessing? = null)
 
     private val fxMap = HashMap<Int, SessionFx>()
 
@@ -71,7 +76,9 @@ class BassEngineService : Service() {
         if (intent?.action == ACTION_STOP) {
             releaseAll()
             isRunning = false
-            statusMessage = "Engine dimatikan"
+            val modeTag = if (headsetOn) "🎧 Headset DSP" else "📱 Speaker DSP"
+        val engineTag = if (dpCount > 0) "32-Bit MBC+EQ" else "Standard"
+        statusMessage = "✅ $modeTag [$engineTag] • $currentPreset ($successCount Sesi)"
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
                 stopForeground(STOP_FOREGROUND_REMOVE)
             } else {
@@ -122,12 +129,114 @@ class BassEngineService : Service() {
         startForeground(48, notif)
     }
 
+        private fun isHeadsetConnected(): Boolean {
+        val am = getSystemService(Context.AUDIO_SERVICE) as AudioManager
+        val devices = am.getDevices(AudioManager.GET_DEVICES_OUTPUTS)
+        return devices.any {
+            it.type == AudioDeviceInfo.TYPE_WIRED_HEADSET ||
+            it.type == AudioDeviceInfo.TYPE_WIRED_HEADPHONES ||
+            it.type == AudioDeviceInfo.TYPE_BLUETOOTH_A2DP ||
+            it.type == AudioDeviceInfo.TYPE_USB_HEADSET
+        }
+    }
+
+    private fun applyHeadsetDynamics(fx: SessionFx, sid: Int, headsetActive: Boolean): Boolean {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.P) return false
+        return try {
+            val freqs = floatArrayOf(31f, 62f, 125f, 250f, 500f, 1000f, 2000f, 4000f, 8000f, 16000f)
+            if (fx.dp == null) {
+                val cfg = DynamicsProcessing.Config.Builder(
+                    DynamicsProcessing.VARIANT_FAVOR_FREQUENCY_RESOLUTION,
+                    2,
+                    true, freqs.size,
+                    true, 3,
+                    true, freqs.size,
+                    true
+                ).build()
+                fx.dp = DynamicsProcessing(1000, sid, cfg)
+            }
+            val dp = fx.dp ?: return false
+            val bassNorm = (currentBass.coerceIn(0, 1000) / 1000f)
+            val subBoost = currentSubGain.coerceIn(0f, 15f)
+            val isIphoneHeadset = currentPreset.contains("iPhone 18 Pro")
+            val isDeepHeadset = currentPreset.contains("Deep Sub-Bass")
+
+            // Kurva 10-band: Sub-bass dalam (31-62Hz), Warm Punch bulat (125-250Hz), cut boxy (500Hz), clarity spatial (4-16kHz)
+            val gains = when {
+                isIphoneHeadset -> floatArrayOf(
+                    4.5f + subBoost * 0.45f,   // 31 Hz: Deep sub-bass empuk
+                    6.0f + bassNorm * 5.5f,    // 62 Hz: Round bass body
+                    5.2f + bassNorm * 4.5f,    // 125 Hz: Warm punchy bass
+                    2.2f + bassNorm * 1.8f,    // 250 Hz: Warmth tanpa mendem
+                    -2.4f,                     // 500 Hz: Bersihkan frekuensi kotak/kaleng
+                    0.8f,                      // 1 kHz: Vokal jernih
+                    2.6f,                      // 2 kHz: Presence & detail
+                    3.8f,                      // 4 kHz: Footstep & artikulasi
+                    4.5f,                      // 8 kHz: Spatial air
+                    5.0f                       // 16 kHz: Flagship sparkle
+                )
+                isDeepHeadset -> floatArrayOf(
+                    7.5f + subBoost * 0.55f,
+                    8.5f + bassNorm * 6.0f,
+                    6.5f + bassNorm * 4.5f,
+                    2.5f + bassNorm * 1.5f,
+                    -3.0f,
+                    0.5f,
+                    2.0f,
+                    3.2f,
+                    3.8f,
+                    4.2f
+                )
+                else -> floatArrayOf(
+                    3.5f + subBoost * 0.4f,
+                    4.5f + bassNorm * 5.0f,
+                    4.0f + bassNorm * 4.0f,
+                    1.5f + bassNorm * 1.5f,
+                    -1.8f,
+                    1.0f,
+                    2.2f,
+                    3.0f,
+                    3.2f,
+                    3.5f
+                )
+            }
+
+            val scale = if (headsetActive) 1.0f else 0.72f
+            val preEq = DynamicsProcessing.Eq(true, true, freqs.size)
+            for (i in freqs.indices) {
+                preEq.setBand(i, DynamicsProcessing.EqBand(true, freqs[i], gains[i] * scale))
+            }
+            dp.setPreEqAllChannelsTo(preEq)
+
+            // Multiband Compressor 3-Band (Low <160Hz, Mid 160-2500Hz, High >2500Hz) untuk bass padat & bulat
+            val mbc = DynamicsProcessing.Mbc(true, true, 3)
+            mbc.setBand(0, DynamicsProcessing.MbcBand(true, 160f, 12f, 45f, 3.2f, -18f, 4f, -65f, 3.5f, 0f, if (headsetActive) 3.8f else 2.0f))
+            mbc.setBand(1, DynamicsProcessing.MbcBand(true, 2500f, 15f, 60f, 2.2f, -16f, 3f, -65f, 2.5f, 0f, 1.2f))
+            mbc.setBand(2, DynamicsProcessing.MbcBand(true, 20000f, 10f, 40f, 2.0f, -15f, 3f, -65f, 2.5f, 0f, 1.8f))
+            dp.setMbcAllChannelsTo(mbc)
+
+            // Limiter pelindung driver headset (-0.5 dB ceiling, anti clipping/pecah)
+            val preGainDb = ((currentLoudness / 1000f) * 5.5f).coerceIn(0f, 6.0f)
+            dp.setInputGainAllChannelsTo(preGainDb)
+            dp.setLimiterAllChannelsTo(
+                DynamicsProcessing.Limiter(true, true, 0, 2.0f, 45f, 4.0f, -0.5f, 0f)
+            )
+            dp.enabled = true
+            true
+        } catch (_: Exception) {
+            false
+        }
+    }
+
     private fun applyToAllSessions() {
         var successCount = 0
+        var dpCount = 0
+        val headsetOn = isHeadsetConnected()
         for (sid in activeSessions.toList()) {
             try {
                 val fx = fxMap.getOrPut(sid) { SessionFx() }
 
+                if (applyHeadsetDynamics(fx, sid, headsetOn)) dpCount++
                 if (fx.bass == null) fx.bass = BassBoost(1000, sid)
                 fx.bass?.apply {
                     if (strengthSupported) setStrength(currentBass.coerceIn(0, 1000).toShort())
@@ -163,7 +272,9 @@ class BassEngineService : Service() {
             } catch (_: Exception) {
             }
         }
-        statusMessage = "✅ High-Power Bass DSP Aktif ($currentPreset • $successCount Sesi)"
+        val modeTag = if (headsetOn) "🎧 Headset DSP" else "📱 Speaker DSP"
+        val engineTag = if (dpCount > 0) "32-Bit MBC+EQ" else "Standard"
+        statusMessage = "✅ $modeTag [$engineTag] • $currentPreset ($successCount Sesi)"
     }
 
     private fun releaseSession(sid: Int) {
@@ -171,6 +282,7 @@ class BassEngineService : Service() {
             try { it.bass?.release() } catch (_: Exception) {}
             try { it.eq?.release() } catch (_: Exception) {}
             try { it.loud?.release() } catch (_: Exception) {}
+            try { if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) it.dp?.release() } catch (_: Exception) {}
         }
     }
 
