@@ -142,14 +142,7 @@ class MainActivity : AppCompatActivity() {
                             "Deep Sub-Bass Headset" -> { sbBass.progress = 940; sbSub.progress = 15; sbLoud.progress = 640 }
                         }
                         refreshPresetButtons()
-                        if (BassEngineService.isRunning) {
-                            val uIntent = Intent(this, BassEngineService::class.java).apply {
-                                action = BassEngineService.ACTION_UPDATE
-                                putExtra("bass", sbBass.progress)
-                                putExtra("subGain", sbSub.progress.toFloat())
-                                putExtra("loudness", sbLoud.progress)
-                                putExtra("preset", selectedPreset)
-                            }
+                        if (BassEngineService.isRunning) pushServiceUpdate()
                             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) startForegroundService(uIntent) else startService(uIntent)
                         }
                     }
