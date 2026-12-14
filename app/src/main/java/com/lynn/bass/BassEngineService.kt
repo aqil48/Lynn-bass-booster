@@ -150,7 +150,7 @@ class BassEngineService : Service() {
                     2,
                     true, freqs.size,
                     true, 3,
-                    true, freqs.size,
+                    false, 0,
                     true
                 ).build()
                 fx.dp = DynamicsProcessing(1000, sid, cfg)
@@ -217,7 +217,8 @@ class BassEngineService : Service() {
 
             // Limiter pelindung driver headset (-0.5 dB ceiling, anti clipping/pecah)
             val preGainDb = ((currentLoudness / 1000f) * 5.5f).coerceIn(0f, 6.0f)
-            dp.setInputGainAllChannelsTo(preGainDb)
+            dp.setInputGainbyChannel(0, preGainDb)
+            dp.setInputGainbyChannel(1, preGainDb)
             dp.setLimiterAllChannelsTo(
                 DynamicsProcessing.Limiter(true, true, 0, 2.0f, 45f, 4.0f, -0.5f, 0f)
             )
