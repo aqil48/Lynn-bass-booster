@@ -143,8 +143,6 @@ class MainActivity : AppCompatActivity() {
                         }
                         refreshPresetButtons()
                         if (BassEngineService.isRunning) pushServiceUpdate()
-                            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) startForegroundService(uIntent) else startService(uIntent)
-                        }
                     }
                 }
                 presetBtns.add(b)
